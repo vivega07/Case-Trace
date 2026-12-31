@@ -1,0 +1,616 @@
+{
+  "entities": {
+    "Case": {
+      "title": "Case",
+      "description": "An investigation case record owned by a single investigator.",
+      "type": "object",
+      "properties": {
+        "caseId": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Unique human-readable case identifier."
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the owning investigator."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140,
+          "description": "Investigation case title."
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 2000,
+          "description": "Case overview and scope."
+        },
+        "incidentDate": {
+          "type": "string",
+          "maxLength": 32,
+          "description": "Incident reference date (YYYY-MM-DD or free note)."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "under_review", "closed", "archived"],
+          "description": "Current workflow status of the case."
+        },
+        "investigatorNotes": {
+          "type": "string",
+          "maxLength": 4000,
+          "description": "Separate investigator commentary and hypotheses."
+        },
+        "isDemo": {
+          "type": "boolean",
+          "description": "Indicates synthetic demonstration data."
+        },
+        "evidenceCount": {
+          "type": "integer",
+          "description": "Total evidence files associated with this case."
+        },
+        "eventCount": {
+          "type": "integer",
+          "description": "Total imported event observations."
+        },
+        "pendingFlagCount": {
+          "type": "integer",
+          "description": "Total correlation flags currently pending review."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": [
+        "caseId",
+        "ownerId",
+        "title",
+        "description",
+        "incidentDate",
+        "status",
+        "investigatorNotes",
+        "isDemo",
+        "evidenceCount",
+        "eventCount",
+        "pendingFlagCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Evidence": {
+      "title": "Evidence",
+      "description": "Metadata and SHA-256 digest for an uploaded original evidence file.",
+      "type": "object",
+      "properties": {
+        "evidenceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "caseId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "filename": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255
+        },
+        "mimeType": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "sourceType": {
+          "type": "string",
+          "enum": ["csv", "pdf", "image"]
+        },
+        "sourceLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "fileSizeBytes": {
+          "type": "integer"
+        },
+        "sha256Hash": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "chunkCount": {
+          "type": "integer"
+        },
+        "storageMode": {
+          "type": "string",
+          "enum": ["firestore_chunks"]
+        },
+        "lastVerificationResult": {
+          "type": "string",
+          "enum": ["unverified", "matched", "mismatch"]
+        },
+        "lastVerifiedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "importedRowCount": {
+          "type": "integer"
+        },
+        "importErrorCount": {
+          "type": "integer"
+        },
+        "isDemo": {
+          "type": "boolean"
+        },
+        "uploadedByEmail": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "uploadedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "evidenceId",
+        "ownerId",
+        "caseId",
+        "filename",
+        "mimeType",
+        "sourceType",
+        "sourceLabel",
+        "fileSizeBytes",
+        "sha256Hash",
+        "chunkCount",
+        "storageMode",
+        "lastVerificationResult",
+        "importedRowCount",
+        "importErrorCount",
+        "isDemo",
+        "uploadedByEmail",
+        "uploadedAt"
+      ]
+    },
+    "EvidenceChunk": {
+      "title": "EvidenceChunk",
+      "description": "Immutable base64-encoded chunk of an original uploaded evidence file.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "caseId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "evidenceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "index": {
+          "type": "integer"
+        },
+        "dataBase64": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 650000
+        },
+        "isDemo": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "caseId",
+        "evidenceId",
+        "index",
+        "dataBase64",
+        "isDemo",
+        "createdAt"
+      ]
+    },
+    "EventRecord": {
+      "title": "EventRecord",
+      "description": "Immutable extracted observation row linked to an uploaded CSV evidence file.",
+      "type": "object",
+      "properties": {
+        "eventId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "caseId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "evidenceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "sourceFilename": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255
+        },
+        "sourceRowNumber": {
+          "type": "integer"
+        },
+        "source": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "eventDescription": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "rawTimestamp": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "parsedEpochMs": {
+          "type": "number"
+        },
+        "hasValidTimestamp": {
+          "type": "boolean"
+        },
+        "timezoneStatus": {
+          "type": "string",
+          "enum": ["explicit_offset", "utc_z", "no_timezone", "missing_or_invalid"]
+        },
+        "entity": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "location": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "recordHash": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "importWarnings": {
+          "type": "array"
+        },
+        "isDemo": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "eventId",
+        "ownerId",
+        "caseId",
+        "evidenceId",
+        "sourceFilename",
+        "sourceRowNumber",
+        "source",
+        "eventDescription",
+        "rawTimestamp",
+        "hasValidTimestamp",
+        "timezoneStatus",
+        "entity",
+        "location",
+        "recordHash",
+        "importWarnings",
+        "isDemo",
+        "createdAt"
+      ]
+    },
+    "EventAnnotation": {
+      "title": "EventAnnotation",
+      "description": "Separate investigator note or interpretation referencing a raw event.",
+      "type": "object",
+      "properties": {
+        "annotationId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "caseId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "eventId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "note": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1500
+        },
+        "proposedCorrection": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "createdByEmail": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "isDemo": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "annotationId",
+        "ownerId",
+        "caseId",
+        "eventId",
+        "note",
+        "proposedCorrection",
+        "createdByEmail",
+        "isDemo",
+        "createdAt"
+      ]
+    },
+    "CorrelationFlag": {
+      "title": "CorrelationFlag",
+      "description": "Deterministic analysis flag generated by the evidence correlation engine.",
+      "type": "object",
+      "properties": {
+        "flagId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "caseId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "flagType": {
+          "type": "string",
+          "enum": [
+            "DUPLICATE_RECORD",
+            "REPEATED_ENTITY",
+            "TIME_PROXIMITY",
+            "POTENTIAL_INCONSISTENCY",
+            "MISSING_DATA",
+            "CROSS_SOURCE_ASSOCIATION"
+          ]
+        },
+        "severity": {
+          "type": "string",
+          "enum": ["info", "warning", "high"]
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "explanation": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1500
+        },
+        "relatedEventIds": {
+          "type": "array"
+        },
+        "supportingSources": {
+          "type": "array"
+        },
+        "reviewStatus": {
+          "type": "string",
+          "enum": ["pending", "reviewed", "dismissed"]
+        },
+        "reviewNote": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "fingerprint": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "isDemo": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "flagId",
+        "ownerId",
+        "caseId",
+        "flagType",
+        "severity",
+        "label",
+        "explanation",
+        "relatedEventIds",
+        "supportingSources",
+        "reviewStatus",
+        "reviewNote",
+        "fingerprint",
+        "isDemo",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable append-only audit trail entry recording investigator actions.",
+      "type": "object",
+      "properties": {
+        "logId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "caseId": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "caseTitle": {
+          "type": "string",
+          "maxLength": 140
+        },
+        "action": {
+          "type": "string",
+          "enum": [
+            "CASE_CREATED",
+            "CASE_UPDATED",
+            "CASE_ARCHIVED",
+            "EVIDENCE_UPLOADED",
+            "EVENTS_IMPORTED",
+            "HASH_VERIFIED",
+            "HASH_MISMATCH",
+            "ANALYSIS_EXECUTED",
+            "FLAG_REVIEWED",
+            "ANNOTATION_ADDED",
+            "REPORT_GENERATED",
+            "DEMO_LOADED",
+            "DEMO_DELETED"
+          ]
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "details": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "actorEmail": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "isDemo": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "logId",
+        "ownerId",
+        "caseId",
+        "caseTitle",
+        "action",
+        "summary",
+        "details",
+        "actorEmail",
+        "isDemo",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/cases/{caseId}": {
+      "schema": { "$ref": "#/entities/Case" },
+      "description": "Investigator-owned case documents."
+    },
+    "/cases/{caseId}/evidence/{evidenceId}": {
+      "schema": { "$ref": "#/entities/Evidence" },
+      "description": "Metadata and SHA-256 digests for uploaded case evidence."
+    },
+    "/cases/{caseId}/evidence/{evidenceId}/chunks/{chunkId}": {
+      "schema": { "$ref": "#/entities/EvidenceChunk" },
+      "description": "Immutable chunked base64 bytes of original uploaded evidence files."
+    },
+    "/cases/{caseId}/events/{eventId}": {
+      "schema": { "$ref": "#/entities/EventRecord" },
+      "description": "Immutable extracted multi-source event records."
+    },
+    "/cases/{caseId}/annotations/{annotationId}": {
+      "schema": { "$ref": "#/entities/EventAnnotation" },
+      "description": "Investigator interpretations kept separate from raw event evidence."
+    },
+    "/cases/{caseId}/flags/{flagId}": {
+      "schema": { "$ref": "#/entities/CorrelationFlag" },
+      "description": "Deterministic correlation analysis flags."
+    },
+    "/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Global append-only audit trail per investigator."
+    }
+  }
+}

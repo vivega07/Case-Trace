@@ -1,0 +1,6 @@
+{
+  "name": "CaseTrace",
+  "description": "Multi-Source Criminal Investigation Timeline and Evidence Correlation System for organising digital forensic evidence, reconstructing event timelines, detecting potential inconsistencies, and generating traceable reports.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

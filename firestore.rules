@@ -1,0 +1,458 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ─── Core Primitives ───────────────────────────────────────────
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string
+        && id.size() >= 1
+        && id.size() <= 128
+        && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidCaseId(id) {
+      return id is string
+        && id.size() >= 3
+        && id.size() <= 64
+        && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidHash(hash) {
+      return hash is string
+        && hash.size() == 64
+        && hash.matches('^[a-f0-9]{64}$');
+    }
+
+    function isOwnerUid(uid) {
+      return isSignedIn() && uid == request.auth.uid;
+    }
+
+    function isCaseOwner(caseId) {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/cases/$(caseId))
+        && get(/databases/$(database)/documents/cases/$(caseId)).data.ownerId == request.auth.uid;
+    }
+
+    function isCaseOwnerAfter(caseId) {
+      return isSignedIn()
+        && existsAfter(/databases/$(database)/documents/cases/$(caseId))
+        && getAfter(/databases/$(database)/documents/cases/$(caseId)).data.ownerId == request.auth.uid;
+    }
+
+    function isValidShortStringList(arr, maxLen) {
+      return arr is list
+        && arr.size() <= maxLen
+        && (arr.size() == 0 || (arr[0] is string && arr[0].size() <= 200));
+    }
+
+    // ─── Validation Blueprints ─────────────────────────────────────
+    function isValidCase(data, docId) {
+      return data.keys().hasAll([
+          'caseId', 'ownerId', 'title', 'description', 'incidentDate',
+          'status', 'investigatorNotes', 'isDemo', 'evidenceCount',
+          'eventCount', 'pendingFlagCount', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'caseId', 'ownerId', 'title', 'description', 'incidentDate',
+          'status', 'investigatorNotes', 'isDemo', 'evidenceCount',
+          'eventCount', 'pendingFlagCount', 'createdAt', 'updatedAt'
+        ])
+        && data.caseId is string && isValidCaseId(data.caseId) && data.caseId == docId
+        && data.ownerId is string && isValidId(data.ownerId)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
+        && data.description is string && data.description.size() <= 2000
+        && data.incidentDate is string && data.incidentDate.size() <= 32
+        && data.status in ['active', 'under_review', 'closed', 'archived']
+        && data.investigatorNotes is string && data.investigatorNotes.size() <= 4000
+        && data.isDemo is bool
+        && data.evidenceCount is int && data.evidenceCount >= 0 && data.evidenceCount <= 5000
+        && data.eventCount is int && data.eventCount >= 0 && data.eventCount <= 50000
+        && data.pendingFlagCount is int && data.pendingFlagCount >= 0 && data.pendingFlagCount <= 50000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidEvidence(data, caseId, docId) {
+      return data.keys().hasAll([
+          'evidenceId', 'ownerId', 'caseId', 'filename', 'mimeType',
+          'sourceType', 'sourceLabel', 'fileSizeBytes', 'sha256Hash',
+          'chunkCount', 'storageMode', 'lastVerificationResult',
+          'importedRowCount', 'importErrorCount', 'isDemo',
+          'uploadedByEmail', 'uploadedAt'
+        ])
+        && data.keys().hasOnly([
+          'evidenceId', 'ownerId', 'caseId', 'filename', 'mimeType',
+          'sourceType', 'sourceLabel', 'fileSizeBytes', 'sha256Hash',
+          'chunkCount', 'storageMode', 'lastVerificationResult',
+          'lastVerifiedAt', 'importedRowCount', 'importErrorCount',
+          'isDemo', 'uploadedByEmail', 'uploadedAt'
+        ])
+        && data.evidenceId is string && isValidId(data.evidenceId) && data.evidenceId == docId
+        && data.ownerId is string && isValidId(data.ownerId)
+        && data.caseId is string && data.caseId == caseId
+        && data.filename is string && data.filename.size() >= 1 && data.filename.size() <= 255
+        && data.mimeType is string && data.mimeType.size() >= 1 && data.mimeType.size() <= 100
+        && data.sourceType in ['csv', 'pdf', 'image']
+        && data.sourceLabel is string && data.sourceLabel.size() >= 1 && data.sourceLabel.size() <= 120
+        && data.fileSizeBytes is int && data.fileSizeBytes >= 0 && data.fileSizeBytes <= 1900000
+        && isValidHash(data.sha256Hash)
+        && data.chunkCount is int && data.chunkCount >= 0 && data.chunkCount <= 6
+        && data.storageMode in ['firestore_chunks']
+        && data.lastVerificationResult in ['unverified', 'matched', 'mismatch']
+        && (!('lastVerifiedAt' in data) || data.lastVerifiedAt is timestamp)
+        && data.importedRowCount is int && data.importedRowCount >= 0 && data.importedRowCount <= 50000
+        && data.importErrorCount is int && data.importErrorCount >= 0 && data.importErrorCount <= 50000
+        && data.isDemo is bool
+        && data.uploadedByEmail is string && data.uploadedByEmail.size() <= 200
+        && data.uploadedAt is timestamp;
+    }
+
+    function isValidEvidenceChunk(data, caseId, evidenceId) {
+      return data.keys().hasAll([
+          'ownerId', 'caseId', 'evidenceId', 'index', 'dataBase64', 'isDemo', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'caseId', 'evidenceId', 'index', 'dataBase64', 'isDemo', 'createdAt'
+        ])
+        && data.ownerId is string && isValidId(data.ownerId)
+        && data.caseId is string && data.caseId == caseId
+        && data.evidenceId is string && data.evidenceId == evidenceId
+        && data.index is int && data.index >= 0 && data.index <= 5
+        && data.dataBase64 is string && data.dataBase64.size() >= 1 && data.dataBase64.size() <= 650000
+        && data.isDemo is bool
+        && data.createdAt is timestamp;
+    }
+
+    function isValidEventRecord(data, caseId, docId) {
+      return data.keys().hasAll([
+          'eventId', 'ownerId', 'caseId', 'evidenceId', 'sourceFilename',
+          'sourceRowNumber', 'source', 'eventDescription', 'rawTimestamp',
+          'hasValidTimestamp', 'timezoneStatus', 'entity', 'location',
+          'recordHash', 'importWarnings', 'isDemo', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'eventId', 'ownerId', 'caseId', 'evidenceId', 'sourceFilename',
+          'sourceRowNumber', 'source', 'eventDescription', 'rawTimestamp',
+          'parsedEpochMs', 'hasValidTimestamp', 'timezoneStatus', 'entity',
+          'location', 'recordHash', 'importWarnings', 'isDemo', 'createdAt'
+        ])
+        && data.eventId is string && isValidId(data.eventId) && data.eventId == docId
+        && data.ownerId is string && isValidId(data.ownerId)
+        && data.caseId is string && data.caseId == caseId
+        && data.evidenceId is string && isValidId(data.evidenceId)
+        && data.sourceFilename is string && data.sourceFilename.size() >= 1 && data.sourceFilename.size() <= 255
+        && data.sourceRowNumber is int && data.sourceRowNumber >= 1 && data.sourceRowNumber <= 100000
+        && data.source is string && data.source.size() <= 120
+        && data.eventDescription is string && data.eventDescription.size() <= 1000
+        && data.rawTimestamp is string && data.rawTimestamp.size() <= 100
+        && (!('parsedEpochMs' in data) || data.parsedEpochMs == null || data.parsedEpochMs is number)
+        && data.hasValidTimestamp is bool
+        && data.timezoneStatus in ['explicit_offset', 'utc_z', 'no_timezone', 'missing_or_invalid']
+        && data.entity is string && data.entity.size() <= 200
+        && data.location is string && data.location.size() <= 200
+        && isValidHash(data.recordHash)
+        && isValidShortStringList(data.importWarnings, 5)
+        && data.isDemo is bool
+        && data.createdAt is timestamp;
+    }
+
+    function isValidEventAnnotation(data, caseId, docId) {
+      return data.keys().hasAll([
+          'annotationId', 'ownerId', 'caseId', 'eventId', 'note',
+          'proposedCorrection', 'createdByEmail', 'isDemo', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'annotationId', 'ownerId', 'caseId', 'eventId', 'note',
+          'proposedCorrection', 'createdByEmail', 'isDemo', 'createdAt'
+        ])
+        && data.annotationId is string && isValidId(data.annotationId) && data.annotationId == docId
+        && data.ownerId is string && isValidId(data.ownerId)
+        && data.caseId is string && data.caseId == caseId
+        && data.eventId is string && isValidId(data.eventId)
+        && data.note is string && data.note.size() >= 1 && data.note.size() <= 1500
+        && data.proposedCorrection is string && data.proposedCorrection.size() <= 500
+        && data.createdByEmail is string && data.createdByEmail.size() <= 200
+        && data.isDemo is bool
+        && data.createdAt is timestamp;
+    }
+
+    function isValidCorrelationFlag(data, caseId, docId) {
+      return data.keys().hasAll([
+          'flagId', 'ownerId', 'caseId', 'flagType', 'severity',
+          'label', 'explanation', 'relatedEventIds', 'supportingSources',
+          'reviewStatus', 'reviewNote', 'fingerprint', 'isDemo',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'flagId', 'ownerId', 'caseId', 'flagType', 'severity',
+          'label', 'explanation', 'relatedEventIds', 'supportingSources',
+          'reviewStatus', 'reviewNote', 'fingerprint', 'isDemo',
+          'createdAt', 'updatedAt'
+        ])
+        && data.flagId is string && isValidId(data.flagId) && data.flagId == docId
+        && data.ownerId is string && isValidId(data.ownerId)
+        && data.caseId is string && data.caseId == caseId
+        && data.flagType in [
+          'DUPLICATE_RECORD', 'REPEATED_ENTITY', 'TIME_PROXIMITY',
+          'POTENTIAL_INCONSISTENCY', 'MISSING_DATA', 'CROSS_SOURCE_ASSOCIATION'
+        ]
+        && data.severity in ['info', 'warning', 'high']
+        && data.label is string && data.label.size() >= 1 && data.label.size() <= 140
+        && data.explanation is string && data.explanation.size() >= 1 && data.explanation.size() <= 1500
+        && isValidShortStringList(data.relatedEventIds, 20)
+        && isValidShortStringList(data.supportingSources, 10)
+        && data.reviewStatus in ['pending', 'reviewed', 'dismissed']
+        && data.reviewNote is string && data.reviewNote.size() <= 1000
+        && isValidHash(data.fingerprint)
+        && data.isDemo is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAuditLog(data, docId) {
+      return data.keys().hasAll([
+          'logId', 'ownerId', 'caseId', 'caseTitle', 'action',
+          'summary', 'details', 'actorEmail', 'isDemo', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'logId', 'ownerId', 'caseId', 'caseTitle', 'action',
+          'summary', 'details', 'actorEmail', 'isDemo', 'createdAt'
+        ])
+        && data.logId is string && isValidId(data.logId) && data.logId == docId
+        && data.ownerId is string && isValidId(data.ownerId)
+        && data.caseId is string && data.caseId.size() <= 64
+        && data.caseTitle is string && data.caseTitle.size() <= 140
+        && data.action in [
+          'CASE_CREATED', 'CASE_UPDATED', 'CASE_ARCHIVED',
+          'EVIDENCE_UPLOADED', 'EVENTS_IMPORTED', 'HASH_VERIFIED',
+          'HASH_MISMATCH', 'ANALYSIS_EXECUTED', 'FLAG_REVIEWED',
+          'ANNOTATION_ADDED', 'REPORT_GENERATED', 'DEMO_LOADED', 'DEMO_DELETED'
+        ]
+        && data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 500
+        && data.details is string && data.details.size() <= 1000
+        && data.actorEmail is string && data.actorEmail.size() <= 200
+        && data.isDemo is bool
+        && data.createdAt is timestamp;
+    }
+
+    // ─── /cases/{caseId} ───────────────────────────────────────────
+    match /cases/{caseId} {
+      allow get: if isValidCaseId(caseId) && isOwnerUid(existing().ownerId);
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+
+      allow create: if isVerifiedUser()
+        && isValidCaseId(caseId)
+        && isValidCase(incoming(), caseId)
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidCaseId(caseId)
+        && isValidCase(incoming(), caseId)
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().caseId == existing().caseId
+        && incoming().isDemo == existing().isDemo
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action: Edit case metadata / notes / status
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'description', 'incidentDate', 'status', 'investigatorNotes', 'updatedAt'
+          ])
+          ||
+          // Action: Update case aggregate counters
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'evidenceCount', 'eventCount', 'pendingFlagCount', 'updatedAt'
+          ])
+        );
+
+      // Only synthetic demo cases may be deleted; real cases are archived.
+      allow delete: if isVerifiedUser()
+        && isValidCaseId(caseId)
+        && existing().ownerId == request.auth.uid
+        && existing().isDemo == true;
+
+      // ─── /cases/{caseId}/evidence/{evidenceId} ───────────────────
+      match /evidence/{evidenceId} {
+        allow get: if isValidCaseId(caseId) && isValidId(evidenceId)
+          && isOwnerUid(existing().ownerId) && isCaseOwner(caseId);
+        allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+
+        allow create: if isVerifiedUser()
+          && isValidCaseId(caseId) && isValidId(evidenceId)
+          && isValidEvidence(incoming(), caseId, evidenceId)
+          && incoming().ownerId == request.auth.uid
+          && incoming().uploadedAt == request.time
+          && (isCaseOwner(caseId) || isCaseOwnerAfter(caseId));
+
+        allow update: if isVerifiedUser()
+          && isValidCaseId(caseId) && isValidId(evidenceId)
+          && isValidEvidence(incoming(), caseId, evidenceId)
+          && existing().ownerId == request.auth.uid
+          && incoming().ownerId == existing().ownerId
+          && incoming().caseId == existing().caseId
+          && incoming().evidenceId == existing().evidenceId
+          && incoming().sha256Hash == existing().sha256Hash
+          && incoming().filename == existing().filename
+          && incoming().fileSizeBytes == existing().fileSizeBytes
+          && incoming().uploadedAt == existing().uploadedAt
+          && isCaseOwner(caseId)
+          && (
+            // Action: Record integrity verification result with server timestamp
+            (incoming().diff(existing()).affectedKeys().hasOnly([
+              'lastVerificationResult', 'lastVerifiedAt'
+            ]) && incoming().lastVerifiedAt == request.time)
+            ||
+            // Action: Update CSV import counters
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'importedRowCount', 'importErrorCount'
+            ])
+          );
+
+        allow delete: if isVerifiedUser()
+          && isValidCaseId(caseId) && isValidId(evidenceId)
+          && existing().ownerId == request.auth.uid
+          && existing().isDemo == true;
+
+        // ─── /cases/{caseId}/evidence/{evidenceId}/chunks/{chunkId} ─
+        match /chunks/{chunkId} {
+          allow get: if isValidCaseId(caseId) && isValidId(evidenceId) && isValidId(chunkId)
+            && isOwnerUid(existing().ownerId) && isCaseOwner(caseId);
+          allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+
+          allow create: if isVerifiedUser()
+            && isValidCaseId(caseId) && isValidId(evidenceId) && isValidId(chunkId)
+            && isValidEvidenceChunk(incoming(), caseId, evidenceId)
+            && incoming().ownerId == request.auth.uid
+            && incoming().createdAt == request.time
+            && (isCaseOwner(caseId) || isCaseOwnerAfter(caseId));
+
+          // Original uploaded bytes are strictly immutable.
+          allow update: if false;
+
+          allow delete: if isVerifiedUser()
+            && isValidCaseId(caseId) && isValidId(evidenceId) && isValidId(chunkId)
+            && existing().ownerId == request.auth.uid
+            && existing().isDemo == true;
+        }
+      }
+
+      // ─── /cases/{caseId}/events/{eventId} ─────────────────────────
+      match /events/{eventId} {
+        allow get: if isValidCaseId(caseId) && isValidId(eventId)
+          && isOwnerUid(existing().ownerId) && isCaseOwner(caseId);
+        allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+
+        allow create: if isVerifiedUser()
+          && isValidCaseId(caseId) && isValidId(eventId)
+          && isValidEventRecord(incoming(), caseId, eventId)
+          && incoming().ownerId == request.auth.uid
+          && incoming().createdAt == request.time
+          && (isCaseOwner(caseId) || isCaseOwnerAfter(caseId));
+
+        // Raw imported observations are immutable; interpretations live in /annotations.
+        allow update: if false;
+
+        allow delete: if isVerifiedUser()
+          && isValidCaseId(caseId) && isValidId(eventId)
+          && existing().ownerId == request.auth.uid
+          && existing().isDemo == true;
+      }
+
+      // ─── /cases/{caseId}/annotations/{annotationId} ───────────────
+      match /annotations/{annotationId} {
+        allow get: if isValidCaseId(caseId) && isValidId(annotationId)
+          && isOwnerUid(existing().ownerId) && isCaseOwner(caseId);
+        allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+
+        allow create: if isVerifiedUser()
+          && isValidCaseId(caseId) && isValidId(annotationId)
+          && isValidEventAnnotation(incoming(), caseId, annotationId)
+          && incoming().ownerId == request.auth.uid
+          && incoming().createdAt == request.time
+          && isCaseOwner(caseId);
+
+        allow update: if false;
+
+        allow delete: if isVerifiedUser()
+          && isValidCaseId(caseId) && isValidId(annotationId)
+          && existing().ownerId == request.auth.uid
+          && existing().isDemo == true;
+      }
+
+      // ─── /cases/{caseId}/flags/{flagId} ───────────────────────────
+      match /flags/{flagId} {
+        allow get: if isValidCaseId(caseId) && isValidId(flagId)
+          && isOwnerUid(existing().ownerId) && isCaseOwner(caseId);
+        allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+
+        allow create: if isVerifiedUser()
+          && isValidCaseId(caseId) && isValidId(flagId)
+          && isValidCorrelationFlag(incoming(), caseId, flagId)
+          && incoming().ownerId == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && (isCaseOwner(caseId) || isCaseOwnerAfter(caseId));
+
+        allow update: if isVerifiedUser()
+          && isValidCaseId(caseId) && isValidId(flagId)
+          && isValidCorrelationFlag(incoming(), caseId, flagId)
+          && existing().ownerId == request.auth.uid
+          && incoming().ownerId == existing().ownerId
+          && incoming().caseId == existing().caseId
+          && incoming().flagId == existing().flagId
+          && incoming().flagType == existing().flagType
+          && incoming().fingerprint == existing().fingerprint
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && isCaseOwner(caseId)
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'reviewStatus', 'reviewNote', 'updatedAt'
+          ]);
+
+        allow delete: if isVerifiedUser()
+          && isValidCaseId(caseId) && isValidId(flagId)
+          && existing().ownerId == request.auth.uid
+          && existing().isDemo == true;
+      }
+    }
+
+    // ─── /auditLogs/{logId} (Global Append-Only Trail) ────────────
+    match /auditLogs/{logId} {
+      allow get: if isValidId(logId) && isOwnerUid(existing().ownerId);
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+
+      allow create: if isVerifiedUser()
+        && isValidId(logId)
+        && isValidAuditLog(incoming(), logId)
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time;
+
+      // Strictly append-only: ordinary users can never edit or erase audit logs.
+      allow update: if false;
+      allow delete: if false;
+    }
+  }
+}

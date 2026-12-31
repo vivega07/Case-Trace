@@ -1,0 +1,50 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --color-navy-950: #0b1120;
+  --color-navy-900: #111827;
+  --color-navy-850: #151e31;
+  --color-navy-800: #1a253b;
+  --color-navy-700: #25344f;
+  --color-accent-blue: #3b82f6;
+  --color-accent-muted: #60a5fa;
+}
+
+@layer base {
+  html,
+  body {
+    background-color: #0b1120;
+    color: #e2e8f0;
+    font-family: var(--font-sans);
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  }
+
+  button:not(:disabled),
+  a[href] {
+    cursor: pointer;
+  }
+
+  /* Subtle dark scrollbars for command center */
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  ::-webkit-scrollbar-track {
+    background: #0b1120;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: #25344f;
+    border-radius: 4px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: #33486c;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
